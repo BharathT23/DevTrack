@@ -72,6 +72,7 @@ public class SecurityConfig {
                 // Public authentication endpoints
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/error").permitAll()
+                .requestMatchers("/health").permitAll()
 
                 // Both Admin and Employee can view projects and tasks
                 .requestMatchers(
