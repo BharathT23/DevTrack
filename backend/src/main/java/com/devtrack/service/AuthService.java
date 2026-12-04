@@ -9,6 +9,7 @@ import com.devtrack.entity.User;
 import com.devtrack.repository.UserRepository;
 import com.devtrack.security.JwtService;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -17,6 +18,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 @Service
 public class AuthService {
 
@@ -24,6 +28,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+
+    @Value("${app.admin.setup-secret:}")
+    private String adminSetupSecret;
 
     public AuthService(
             UserRepository userRepository,
@@ -42,7 +49,9 @@ public class AuthService {
 
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Email is already registered");
+                    HttpStatus.CONFLICT,
+                    "Email is already registered"
+            );
         }
 
         User user = new User();
@@ -71,40 +80,56 @@ public class AuthService {
 
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "User not found"));
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
 
         return createAuthResponse(user);
     }
 
     // One-time Admin setup
+    public AuthResponse setupAdmin(
+            RegisterRequest request,
+            String setupSecret) {
 
-public AuthResponse setupAdmin(RegisterRequest request) {
+        if (adminSetupSecret == null
+                || adminSetupSecret.isBlank()
+                || setupSecret == null
+                || !MessageDigest.isEqual(
+                        adminSetupSecret.getBytes(StandardCharsets.UTF_8),
+                        setupSecret.getBytes(StandardCharsets.UTF_8))) {
 
-    if (userRepository.existsByRole(Role.ADMIN)) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "An Admin account already exists"
-        );
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Invalid admin setup secret"
+            );
+        }
+
+        if (userRepository.existsByRole(Role.ADMIN)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An Admin account already exists"
+            );
+        }
+
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email is already registered"
+            );
+        }
+
+        User admin = new User();
+
+        admin.setName(request.getName());
+        admin.setEmail(request.getEmail());
+        admin.setPassword(passwordEncoder.encode(request.getPassword()));
+        admin.setRole(Role.ADMIN);
+
+        User savedAdmin = userRepository.save(admin);
+
+        return createAuthResponse(savedAdmin);
     }
-
-    if (userRepository.existsByEmail(request.getEmail())) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Email is already registered"
-        );
-    }
-
-    User admin = new User();
-    admin.setName(request.getName());
-    admin.setEmail(request.getEmail());
-    admin.setPassword(passwordEncoder.encode(request.getPassword()));
-    admin.setRole(Role.ADMIN);
-
-    User savedAdmin = userRepository.save(admin);
-
-    return createAuthResponse(savedAdmin);
-}
-
 
     // Generate JWT and response
     private AuthResponse createAuthResponse(User user) {
