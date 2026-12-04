@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "http://localhost:8080/api",
+  baseURL: "https://devtrack-ba0c8.containers.snapdeploy.app/api",
   headers: {
     "Content-Type": "application/json",
   },
